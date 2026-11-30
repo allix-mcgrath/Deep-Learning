@@ -182,58 +182,124 @@ def one_hot(Y):
     return one_hot_Y
 
 def derivative_ReLu(Z):
+    # Defines the gradient of the ReLU function.
+    # The gradient is 1 where z > 0, and 0 everywhere else.
+    # The statement "Z>0" returns true or false - 1 or 0
+    # Errors will therefore only flow back through neurons that were activated.
     return Z > 0
 
 
 def back_prop(Z1 ,A1 ,Z2 ,A2 ,W2 ,X, Y):
+    # Works out how much each weight and bias contributed to the error in the prediction by applying
+    # the chain rule.
+    # The result is  the gradient, the direction to nudge each parameter to reduce the error.
+
     m = Y.size
+    # The number of training examples.
+    # This is used to take an average of the gradients over all examples.
 
     one_hot_Y = one_hot(Y)
+    # Converts all the labels into one-hot vectors with shape (10,m)
 
     dZ2 = A2 - one_hot_Y
+    # dZ2 is the error in the prediction. It is the predicted probability vector minus the 
+    # correct probability vector.
+
     dW2 = 1/m * dZ2.dot(A1.T)
+    # The gradient of the loss with respect to W2, with the shape (10,10)
+    # Each weight's gradient is the output error times the hidden activation it was multiplied by,
+    # summed across all examples and then divided by m, to give the average.
+
     db2 = 1/m * np.sum(dZ2, axis=1, keepdims=True)
+    # The gradient for b2 with shape (10,10).
+    # As the bias is added directly, its gradient is just the average error.
+    # axis=1 sums across the examples (the columns).
+    # keepdims=True keeps the shape (10,1) to match b2
+
 
     dZ1 = W2.T.dot(dZ2) * derivative_ReLu(Z1)
+    # The error in the hidden layer with shape (10,m)
+    # W2.dot(dZ2) sends the output error backwards through the network, blaming each hidden 
+    # neuron in proportion to how strongly it connects to the wrong outputs.
+    # Multiplying by derivative_ReLu(Z1) zeros the error for neurons that were not activated
+
     dW1 = 1/m * dZ1.dot(X.T)
+    # The gradient for W1 with a shape of (10,784).
+    # It calculates the hidden error times the input pixel each weight was connected to,
+    # averaged over the m samples.
+
     db1 = 1/m * np.sum(dZ1, axis=1, keepdims=True)
+    # The gradient for b1, shape (10,1)
 
     return dW1, db1, dW2, db2
 
+
 def update_parameters(W1, b1, W2, b2, dW1, db1, dW2, db2, alpha):
+    # Takes one step of gradient descent by slightly moving every parameter in the direction
+    # that reduces the error.
+    # alpha is the learning rate, which controls how large each step is.
 
     W1 = W1 - alpha * dW1
     b1 = b1 - alpha * db1
 
     W2 = W2 - alpha * dW2
     b2 = b2 - alpha * db2
-
+    # As gradient points in the direction of steepest ascent (which increases the error) the 
+    # gradient * alpha is subtracted from the original value.
     return W1, b1, W2, b2
 
+
 def get_predictions(A2):
+    # Turns the outputted probability vector into an actual guess.
+
     return np.argmax(A2, 0)
+    # np.argmax finds the index of the largest value. 0 means it looks down each column.
+    # The index of the largest probability (from 0-9) is the predicted digit.
+    # Returns one prediction per image of shape (m,)
+
 
 def get_accuracy(predictions, Y):
-    return np.sum(predictions == Y) / Y.size
+    # Measures what proportion of the predictions were correct.
 
+    return np.sum(predictions == Y) / Y.size
+    # predictions== Y gives true where the prediction matches the label.
+    # np.sum counts every true.
+    # Dividing this sum by the total number of examples gives a fraction of correct predictions to
+    # all predictions.
+
+# --- MODEL TRAINING --- #
 
 def gradient_descent(X, Y, iterations, alpha):
+    # The main training loop that repeats the steps:
+    # Predict -> Measure the Error -> Adjust the parameters
 
     W1, b1, W2, b2 = init_parameters()
+    # Initialises the parameters with random values.
 
     for i in range(iterations):
+        # One iteration is one pass over the whole training set.
+        # This is known as batch gradient descent.
+
         Z1, A1, Z2, A2 = forward_propagation(W1, b1, W2, b2 ,X) 
+        # Makes a prediction with the current parameter values.
 
         dW1, db1, dW2, db2 = back_prop(Z1, A1, Z2, A2, W2, X, Y)
+        # Works out how to change each parameter to reduce error.
 
         W1, b1, W2, b2 = update_parameters(W1, b1, W2, b2, dW1, db1, dW2, db2, alpha)
+        # Applies the found gradient vectors to the parameters.
 
         if (i % 10 == 0):
              print ("Iteration:", i)
              print ("Accuracy:", get_accuracy(get_predictions(A2), Y))
-
+        # Every 10 iterations the accuracy of the model is printed.
+        # This is used to monitor how the network is improving.
 
     return W1, b1, W2, b2
 
 W1, b1, W2, b2 = gradient_descent(X_train, Y_train, 500, 0.1)
+# Trains the model for 500 iterations with a learning rate of 0.1
+
 np.savez("mlp_weights.npz", W1=W1, b1=b1, W2=W2, b2=b2)
+# Saves the trained parameters to a file so that other programs can load them without 
+# retraining.
